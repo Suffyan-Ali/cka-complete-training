@@ -1,0 +1,54 @@
+name: Lesson 01 cluster test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/lesson-01.yml
+      - practical-labs/01-01.sh
+      - practical-labs/evidence.py
+      - yaml-examples/01-01.yaml
+permissions:
+  contents: read
+jobs:
+  reconciliation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create a disposable Kubernetes 1.37 cluster
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name cka-lesson --wait 180s --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --config=- <<'CLUSTER'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          nodes:
+            - role: control-plane
+            - role: worker
+          CLUSTER
+          kubectl wait --for=condition=Ready nodes --all --timeout=180s
+          kubectl version
+      - name: Check ownership, replacement, readiness and cleanup
+        run: |
+          set -euo pipefail
+          source practical-labs/01-01.sh
+          lab_start kind-cka-lesson
+          trap 'kc get pods -o wide || true; kc get events || true' ERR
+          kc apply --dry-run=server -f yaml-examples/01-01.yaml
+          kc apply -f yaml-examples/01-01.yaml
+          kc rollout status deployment/checkout --timeout=180s
+          kc get deploy,rs,pods -l app=checkout
+          lab_replace
+          trap - ERR
+          lab_cleanup
+      - name: Dispose of test cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then
+            "$RUNNER_TEMP/kind" delete cluster --name cka-lesson
+          fi
