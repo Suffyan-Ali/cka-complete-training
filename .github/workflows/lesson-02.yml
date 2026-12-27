@@ -1,0 +1,77 @@
+name: Lesson 02 API lifecycle
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/lesson-02.yml
+      - practical-labs/01-02.sh
+      - yaml-examples/deployment.yaml
+permissions:
+  contents: read
+jobs:
+  api-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create a disposable Kubernetes 1.37 cluster
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name cka-api --wait 180s --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --config=- <<'CLUSTER'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          nodes:
+            - role: control-plane
+            - role: worker
+          CLUSTER
+          kubectl wait --for=condition=Ready nodes --all --timeout=180s
+          kubectl version
+      - name: Verify acceptance, probe failure, recovery and availability
+        run: |
+          set -euo pipefail
+          source practical-labs/01-02.sh
+          api_lab_start kind-cka-api
+          trap 'k2 get deploy,rs,pods -o wide || true; k2 get events || true' ERR
+          k2 apply --dry-run=server -f yaml-examples/deployment.yaml
+          test -z "$(k2 get deployment api-trace --ignore-not-found -o name)"
+          k2 apply -f yaml-examples/deployment.yaml
+          pod=$(api_lab_pod)
+          k2 wait --for=jsonpath='{.status.phase}'=Running "pod/$pod" --timeout=180s
+          k2 wait --for=condition=Ready=false "pod/$pod" --timeout=30s
+          before=$(k2 get pod "$pod" -o jsonpath='{.metadata.uid}{" "}{.status.containerStatuses[0].containerID}{" "}{.status.containerStatuses[0].restartCount}')
+          test "$(wc -w <<< "$before")" -eq 3
+          test "$(k2 get pod "$pod" -o jsonpath='{.status.containerStatuses[0].ready}')" = false
+          rs=$(k2 get pod "$pod" -o jsonpath='{.metadata.ownerReferences[?(@.controller==true)].name}')
+          test "$(k2 get rs "$rs" -o jsonpath='{.metadata.ownerReferences[?(@.controller==true)].name}')" = api-trace
+          test -n "$(k2 get pod "$pod" -o jsonpath='{.spec.nodeName}')"
+          # Let the kubelet record a failed HTTP probe before applying the repair.
+          for i in {1..20}; do
+            messages=$(k2 get events --field-selector "involvedObject.name=$pod,reason=Unhealthy" -o jsonpath='{.items[*].message}')
+            if [[ "$messages" == *404* ]]; then break; fi
+            sleep 2
+          done
+          [[ "$messages" == *404* ]]
+          echo "Observed HTTP 404 while the Pod was Running"
+          k2 get deploy,rs,pods -l app=api-trace
+          k2 create configmap api-pages --from-literal=ready=ok
+          k2 wait --for=condition=Ready "pod/$pod" --timeout=240s
+          k2 rollout status deployment/api-trace --timeout=90s
+          after=$(k2 get pod "$pod" -o jsonpath='{.metadata.uid}{" "}{.status.containerStatuses[0].containerID}{" "}{.status.containerStatuses[0].restartCount}')
+          test "$before" = "$after"
+          test "$(k2 get deploy api-trace -o jsonpath='{.status.availableReplicas}')" = 1
+          k2 get deploy,rs,pods -l app=api-trace
+          echo "PASS: Running 0/1 to Ready 1/1, same Pod UID, same container ID, same restart count, 1 available"
+          trap - ERR
+          api_lab_cleanup
+      - name: Dispose of test cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then
+            "$RUNNER_TEMP/kind" delete cluster --name cka-api
+          fi
