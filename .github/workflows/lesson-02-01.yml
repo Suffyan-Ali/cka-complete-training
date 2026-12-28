@@ -1,0 +1,89 @@
+name: Lesson 02.01 network preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/lesson-02-01.yml
+      - practical-labs/02-01-*.py
+      - yaml-examples/02-01.yaml
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check sixteen offline IPv4 planning cases
+        run: python3 practical-labs/02-01-test.py
+      - name: Create a disposable Kubernetes 1.37 cluster
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name cka-preflight --wait 180s --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --config=- <<'CLUSTER'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          nodes:
+            - role: control-plane
+            - role: worker
+          CLUSTER
+          kubectl --context=kind-cka-preflight wait --for=condition=Ready nodes --all --timeout=180s
+      - name: Validate the example with kubeadm without initializing any node
+        run: |
+          set -euo pipefail
+          cpnode=cka-preflight-control-plane
+          docker cp yaml-examples/02-01.yaml "$cpnode:/tmp/02-01.yaml"
+          docker exec "$cpnode" kubeadm version -o short
+          docker exec "$cpnode" kubeadm config validate --config /tmp/02-01.yaml
+      - name: Compare live worker routes to a deliberately conflicting address
+        run: |
+          set -euo pipefail
+          worker=cka-preflight-worker
+          docker exec "$worker" ip -j -4 route show table all > "$RUNNER_TEMP/routes.json"
+          python3 - "$RUNNER_TEMP/routes.json" <<'PY'
+          import json, subprocess, sys
+          path = sys.argv[1]
+          local = next(row["dst"] for row in json.load(open(path, encoding="utf-8"))
+                       if row.get("type") == "local" and row.get("dev") == "eth0" and row.get("dst"))
+          host = local.split("/")[0]
+          # This /32 is deliberately invalid for the lab. It is never deployed.
+          check = subprocess.run([sys.executable, "practical-labs/02-01-plan.py",
+                                  "--routes-json", path, "--services", host + "/32"],
+                                 text=True, capture_output=True, check=False)
+          print(check.stdout)
+          if check.returncode != 1 or "overlaps saved route " + host + "/32" not in check.stdout:
+              raise SystemExit("Expected a specific local address conflict")
+          PY
+      - name: Verify both node directions and authenticated API readiness
+        run: |
+          set -euo pipefail
+          k() { kubectl --context=kind-cka-preflight "$@"; }
+          cpnode=cka-preflight-control-plane
+          worker=cka-preflight-worker
+          address() { k get node "$1" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}'; }
+          master_ip=$(address "$cpnode")
+          worker_ip=$(address "$worker")
+          [[ -n "$master_ip" && -n "$worker_ip" && "$master_ip" != "$worker_ip" ]]
+          check_path() {
+            local source=$1 destination=$2 port=$3 expected=$4 route
+            route=$(docker exec "$source" ip -4 route get "$destination")
+            echo "$source to $destination on TCP $port"
+            echo "$route"
+            grep -F "src $expected" <<< "$route"
+            docker exec "$source" timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' bash "$destination" "$port"
+          }
+          check_path "$worker" "$master_ip" 6443 "$worker_ip"
+          check_path "$cpnode" "$worker_ip" 10250 "$master_ip"
+          k get nodes -o wide
+          k get --raw='/readyz?verbose'
+          test "$(k get --raw='/readyz')" = ok
+          test "$(k get --raw="/api/v1/nodes/$worker/proxy/healthz")" = ok
+      - name: Remove the disposable cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then "$RUNNER_TEMP/kind" delete cluster --name cka-preflight; fi
