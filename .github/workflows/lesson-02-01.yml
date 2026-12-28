@@ -37,9 +37,14 @@ jobs:
         run: |
           set -euo pipefail
           cpnode=cka-preflight-control-plane
-          docker cp yaml-examples/02-01.yaml "$cpnode:/tmp/02-01.yaml"
           docker exec "$cpnode" kubeadm version -o short
-          docker exec "$cpnode" kubeadm config validate --config /tmp/02-01.yaml
+          docker exec -i "$cpnode" bash -ec '
+            cfg=$(mktemp)
+            trap "rm -f -- $cfg" EXIT
+            cat > "$cfg"
+            test -s "$cfg"
+            kubeadm config validate --config "$cfg"
+          ' < yaml-examples/02-01.yaml
       - name: Compare live worker routes to a deliberately conflicting address
         run: |
           set -euo pipefail
