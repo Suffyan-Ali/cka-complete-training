@@ -4,7 +4,7 @@
 
 The sequence follows operational dependencies. Start with an existing lab if possible. Build a fresh cluster only on isolated guests in Module 02. Each module has four lessons and a practical exit test. The test is the outcome to demonstrate, not a direct exam prediction.
 
-**Starting point** · [01.01 · Why a deleted Pod returns](lessons/01-01.md). [01.02 · From kubectl apply to a Ready Pod](lessons/01-02.md), [01.03 · How controllers catch up](lessons/01-03.md) and [01.04 · From scheduler to packet](lessons/01-04.md) are available. Later items are planned. Advance after the practical checkpoint or an explicit request to continue. An early advance leaves the practical marked pending.
+**Starting point** · [01.01 · Why a deleted Pod returns](lessons/01-01.md). [01.02 · From kubectl apply to a Ready Pod](lessons/01-02.md), [01.03 · How controllers catch up](lessons/01-03.md) and [01.04 · From scheduler to packet](lessons/01-04.md) are available. Module 2 begins with [02.01 · Host and network preparation](lessons/02-01.md). Later items are planned. Advance after the practical checkpoint or an explicit request to continue. An early advance leaves the practical marked pending.
 
 ## 01 · Architecture and reconciliation
 
@@ -21,7 +21,7 @@ Foundation · W4, T2, A7 · Placement and networking practice · W5, N1, N2, T5
 
 Foundation · A2, A3, A7, T1
 
-- **02.01** Linux networking, routing, ports, time and address planning
+- **02.01** [Linux networking, routing, ports, time and address planning](lessons/02-01.md) · [Practical](practical-labs/02-01.md)
 - **02.02** containerd, CRI socket, systemd cgroups, swap and version policy
 - **02.03** kubeadm configuration, certificates, init and static Pods
 - **02.04** Install a compatible Calico release, join and verify workers
