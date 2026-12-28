@@ -7,6 +7,8 @@
 
 [![Lesson 2 cluster check](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-02.yml/badge.svg)](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-02.yml)
 
+[![Lesson 3 consensus and reconciliation](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-03.yml/badge.svg)](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-03.yml)
+
 A Pod disappears during a release. Two Pods are running again a few seconds later. Can you prove which controller replaced it, whether the original process merely restarted and whether customers can reach the replacement?
 
 That is the first investigation in this course. Each investigation starts with a production question and ends with a check you can repeat on a disposable cluster.
@@ -17,8 +19,9 @@ That is the first investigation in this course. Each investigation starts with a
 |---|---|---|
 | [01.01 · Why a deleted Pod returns](lessons/01-01.md) | Compare Pod UIDs and controlling owners | [Prove replacement](practical-labs/01-01.md) |
 | [01.02 · From kubectl apply to a Ready Pod](lessons/01-02.md) | Follow the API write, scheduling and container execution | [Diagnose a 404 and restore readiness](practical-labs/01-02.md) |
+| [01.03 · etcd, Raft and controller reconciliation](lessons/01-03.md) | Resume a watch after a scale and compare it with a client-go informer | [Scale one to three and test quorum](practical-labs/01-03.md) |
 
-[Track progress](progress.md) · [Inspect the Lesson 2 Deployment](yaml-examples/deployment.yaml)
+[Track progress](progress.md) · [Deployment](yaml-examples/01-03.yaml) · [Read-only Go observer](practical-labs/informer/main.go) · [Isolated Raft experiment](practical-labs/raft-demo.py)
 
 ## Course map
 
@@ -33,7 +36,7 @@ That is the first investigation in this course. Each investigation starts with a
 
 ## Current release
 
-The full curriculum plan and **Module 01, Lessons 01–02** are available. The second lesson was added on 28 December 2026. Subsequent lessons are scheduled in the roadmap. Each release adds a lesson, an exercise with expected observations and cleanup, a diagnostic branch and a revision checkpoint. The public tracker records learning milestones separately from automated test results.
+The full curriculum plan and **Module 01, Lessons 01–03** are available. The third lesson was added on 28 December 2026. Subsequent lessons are scheduled in the roadmap. Each release adds a lesson, an exercise with expected observations and cleanup, a diagnostic branch and a revision checkpoint. The public tracker records learning milestones separately from automated test results.
 
 ```bash
 git clone https://github.com/Suffyan-Ali/cka-complete-training.git
@@ -52,6 +55,6 @@ These are inspection commands. Confirm you are on a learning cluster before foll
 3. Practice the **how**, capture evidence, clean up and answer the checkpoint.
 4. Repeat the timed task without the walkthrough. Record the first incorrect assumption and how you disproved it.
 
-The reference lab uses an Ubuntu workstation and CentOS Stream 9 guests with kubeadm, containerd and Calico. The automated checks use disposable kind clusters. They verify lab behavior. Host installation and learner completion are assessed separately.
+The reference lab uses an Ubuntu workstation and CentOS Stream 9 guests with kubeadm, containerd and Calico. The automated checks use disposable kind clusters and an independent three-process etcd experiment. They verify lab behavior. Host installation and learner completion are assessed separately.
 
 [More Kubernetes projects by Suffyan Ali](https://github.com/Suffyan-Ali/Suffyan-Ali/blob/main/KUBERNETES.md) are optional further practice. This is independent learning material. Practice scenarios are original and carry no endorsement by CNCF or the Linux Foundation.
