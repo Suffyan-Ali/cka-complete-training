@@ -1,0 +1,107 @@
+name: Lesson 03 consensus and reconciliation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/lesson-03.yml
+      - practical-labs/01-03.sh
+      - practical-labs/informer/**
+      - practical-labs/raft-demo.py
+      - yaml-examples/01-03.yaml
+permissions:
+  contents: read
+jobs:
+  list-watch-informer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test work queue and build the read-only client-go observer
+        working-directory: practical-labs/informer
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          go version
+          go mod verify
+          go test -mod=readonly -v ./...
+          go build -buildvcs=false -mod=readonly -o "$RUNNER_TEMP/observer" .
+      - name: Create a disposable Kubernetes 1.37 cluster
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name cka-loop --wait 180s --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --config=- <<'CLUSTER'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          nodes:
+            - role: control-plane
+            - role: worker
+          CLUSTER
+          kubectl wait --for=condition=Ready nodes --all --timeout=180s
+          kubectl version
+      - name: Trace a scale through two observers and verify convergence
+        run: |
+          set -euo pipefail
+          source practical-labs/01-03.sh
+          loop_lab_start kind-cka-loop
+          log="$RUNNER_TEMP/observer.log"
+          trap 'cat "$log" || true; k3 get deploy,rs,pods || true; k3 get events || true' ERR
+          k3 apply -f yaml-examples/01-03.yaml
+          k3 rollout status deployment/counter --timeout=180s
+          before=$(loop_list)
+          rv=$(jq -er '.metadata.resourceVersion' <<< "$before")
+          jq -e '(.items | length)==1 and .items[0].spec.replicas==1 and .items[0].status.readyReplicas==1' <<< "$before"
+          rs=$(k3 get rs -l app=counter -o jsonpath='{.items[0].metadata.uid}')
+          test -n "$rs"
+          "$RUNNER_TEMP/observer" --namespace "$LOOP_NS" --context "$LOOP_CTX" --timeout=5m >"$log" 2>&1 &
+          observer=$!
+          for _ in {1..60}; do
+            if grep -q 'CACHE desired=1 ready=1 available=1' "$log"; then break; fi
+            sleep 1
+          done
+          grep -q 'CACHE desired=1 ready=1 available=1' "$log"
+          k3 scale deployment/counter --current-replicas=1 --replicas=3
+          # Deliberately establish this independent watch AFTER the write.
+          events=$(loop_watch "$rv")
+          jq -c '{type,desired:.object.spec.replicas,ready:(.object.status.readyReplicas // 0)}' <<< "$events"
+          jq -es 'any(.[]; .type=="MODIFIED" and .object.spec.replicas==3) and all(.[]; .type!="ERROR")' <<< "$events"
+          k3 rollout status deployment/counter --timeout=180s
+          wait "$observer"
+          cat "$log"
+          grep -q CONVERGED "$log"
+          after=$(loop_list)
+          test "$(jq -r '.items[0].metadata.uid' <<< "$before")" = "$(jq -r '.items[0].metadata.uid' <<< "$after")"
+          k3 get rs -l app=counter -o json | jq -e --arg id "$rs" '(.items|length)==1 and .items[0].metadata.uid==$id and .items[0].spec.replicas==3'
+          k3 get pods -l app=counter -o json | jq -e --arg id "$rs" '(.items|length)==3 and all(.items[]; any(.metadata.ownerReferences[]; .controller and .uid==$id) and any(.status.conditions[]; .type=="Ready" and .status=="True"))'
+          k3 get deployment,rs,pods -l app=counter
+          trap - ERR
+          loop_lab_cleanup
+          echo "PASS: watch resumed across the write, same parents, three Ready Pods"
+      - name: Dispose of the cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then
+            "$RUNNER_TEMP/kind" delete cluster --name cka-loop
+          fi
+
+  etcd-failover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run isolated three-voter etcd failover
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/raft-bin"
+          mkdir -p "$dest"
+          curl -fsSL --retry 3 https://github.com/etcd-io/etcd/releases/download/v3.7.5/etcd-v3.7.5-linux-amd64.tar.gz -o "$dest/etcd.tgz"
+          echo "c94423a71b2fd7ce4f291968ae7d7bc76194ee16b99d2d8a83001f25f64712b4  $dest/etcd.tgz" | sha256sum --check
+          tar -xzf "$dest/etcd.tgz" -C "$dest" --strip-components=1 etcd-v3.7.5-linux-amd64/etcd etcd-v3.7.5-linux-amd64/etcdctl
+          python3 practical-labs/raft-demo.py --bin-dir "$dest"
