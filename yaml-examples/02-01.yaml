@@ -1,0 +1,19 @@
+# Lesson 02.01, IPv4 planning example only. Validate with kubeadm config validate.
+# Use on paper until the actual lab network, versions and runtime are confirmed.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+localAPIEndpoint:
+  advertiseAddress: "172.22.40.10"
+  bindPort: 6443
+nodeRegistration:
+  name: cp1
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: cka-lab
+kubernetesVersion: "v1.37.0"  # Example matches this exercise only
+controlPlaneEndpoint: "api.cka.test:6443"
+networking:
+  podSubnet: "10.244.0.0/16"
+  serviceSubnet: "10.96.0.0/12"
+  dnsDomain: cluster.local
