@@ -1,0 +1,131 @@
+name: Lesson 04 node and Calico
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/lesson-04.yml
+      - practical-labs/01-04.sh
+      - yaml-examples/01-04*.yaml
+permissions:
+  contents: read
+jobs:
+  node-path:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create disposable control plane and two workers without kindnet
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name cka-nodepath --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --config=- <<'CLUSTER'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          networking:
+            disableDefaultCNI: true
+            podSubnet: "192.168.0.0/16"
+          nodes:
+            - role: control-plane
+            - role: worker
+            - role: worker
+          CLUSTER
+          kubectl --context=kind-cka-nodepath version
+      - name: Install pinned Calico with VXLAN on the disposable cluster only
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/calico-vxlan.yaml"
+          curl --retry 3 -fsSL -o "$file" https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/calico-vxlan.yaml
+          echo "7ef10527bef51afbaa0f1e2fbc8bd572200de51cd86484172bb2202a678d4e1c  $file" | sha256sum --check
+          # kind workers share an underlay subnet. Exercise encapsulation on this path.
+          sed -i '/name: CALICO_IPV4POOL_VXLAN$/{n;s/"CrossSubnet"/"Always"/;}' "$file"
+          grep -A1 'name: CALICO_IPV4POOL_VXLAN$' "$file" | grep 'value: "Always"'
+          ci() { kubectl --context=kind-cka-nodepath "$@"; }
+          ci apply --server-side -f "$file"
+          ci -n kube-system rollout status daemonset/calico-node --timeout=300s
+          ci wait --for=condition=Ready nodes --all --timeout=240s
+          ci -n kube-system rollout status deployment/coredns --timeout=240s
+          ci get nodes -o wide
+          ci get ippools.crd.projectcalico.org -o custom-columns=POOL:.metadata.name,MODE:.spec.vxlanMode
+          test "$(ci get ippools.crd.projectcalico.org -o jsonpath='{.items[0].spec.vxlanMode}')" = Always
+      - name: Diagnose an unbound Pod and prove CRI, namespaces and cgroup v2 limits
+        run: |
+          set -euo pipefail
+          source practical-labs/01-04.sh
+          node_lab_start kind-cka-nodepath
+          {
+            echo "NODELAB_NS=$NODELAB_NS"
+            echo "NODELAB_UID=$NODELAB_UID"
+            echo "NODELAB_CTX=$NODELAB_CTX"
+          } >> "$GITHUB_ENV"
+          node_lab_blocked
+          k4 wait --for=condition=PodScheduled=false pod/node-lab --timeout=90s
+          test "$(k4 get pod node-lab -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].reason}')" = Unschedulable
+          test -z "$(k4 get pod node-lab -o jsonpath='{.spec.nodeName}')"
+          k4 get pod node-lab -o wide
+          k4 delete pod node-lab --wait=true
+          k4 apply -f yaml-examples/01-04.yaml
+          k4 wait --for=condition=Ready pod/node-lab --timeout=180s
+          k4 get pod node-lab -o wide
+          test "$(k4 exec node-lab -c observer -- wget -q -T 3 -O - http://127.0.0.1:8080/)" = node-lab-ok
+          inode() { k4 exec node-lab -c "$1" -- readlink "/proc/self/ns/$2"; }
+          for ns in net pid mnt; do
+            first=$(inode web "$ns")
+            second=$(inode observer "$ns")
+            echo "$ns web=$first observer=$second"
+            test -n "$first" && test -n "$second" || exit 1
+            if [[ "$ns" == net ]]; then test "$first" = "$second"; else test "$first" != "$second"; fi
+          done
+          cg() { k4 exec node-lab -c web -- cat "/sys/fs/cgroup/$1"; }
+          read -r quota period <<< "$(cg cpu.max)"
+          mem=$(cg memory.max)
+          echo "quota=$quota period=$period memory.max=$mem"
+          test "$period" -gt 0
+          test "$((quota*5))" = "$period"
+          test "$mem" = 67108864
+          node=$(k4 get pod node-lab -o jsonpath='{.spec.nodeName}')
+          uid=$(k4 get pod node-lab -o jsonpath='{.metadata.uid}')
+          cid=$(k4 get pod node-lab -o jsonpath='{.status.containerStatuses[?(@.name=="web")].containerID}')
+          [[ "$cid" == containerd://* ]]
+          [[ "$node" == cka-nodepath-worker* ]]
+          id=${cid#containerd://}
+          docker exec "$node" crictl inspect "$id" | jq -e --arg uid "$uid" '.status | {state,metadata} as $s | $s, (.state=="CONTAINER_RUNNING" and .labels["io.kubernetes.pod.uid"]==$uid)'
+          docker exec "$node" crictl pods --namespace "$NODELAB_NS" --name node-lab
+      - name: Prove remote placement, VXLAN route, policy isolation and recovery
+        run: |
+          set -euo pipefail
+          source practical-labs/01-04.sh
+          node_lab_check
+          k4 apply -f yaml-examples/01-04-client.yaml
+          k4 wait --for=condition=Ready pod/client --timeout=150s
+          k4 get pods -o wide
+          node=$(k4 get pod node-lab -o jsonpath='{.spec.nodeName}')
+          src=$(k4 get pod client -o jsonpath='{.spec.nodeName}')
+          ip=$(k4 get pod node-lab -o jsonpath='{.status.podIP}')
+          [[ "$src" == cka-nodepath-worker* && "$src" != "$node" ]]
+          node_lab_expect reachable
+          docker exec "$src" ip -d link show vxlan.calico
+          docker exec "$src" ip route get "$ip" | tee "$RUNNER_TEMP/route"
+          grep -F 'dev vxlan.calico' "$RUNNER_TEMP/route"
+          k4 apply -f yaml-examples/01-04-deny.yaml
+          node_lab_expect unreachable
+          k4 wait --for=condition=Ready pod/node-lab --timeout=30s
+          test "$(k4 exec node-lab -c observer -- wget -q -T 3 -O - http://127.0.0.1:8080/)" = node-lab-ok
+          k4 delete -f yaml-examples/01-04-deny.yaml
+          node_lab_expect reachable
+          test "$(k4 get pod node-lab -o jsonpath='{.status.podIP}')" = "$ip"
+          node_lab_cleanup
+      - name: Show diagnostic evidence on failure
+        if: failure()
+        run: |
+          kubectl --context=kind-cka-nodepath get pods -A -o wide || true
+          kubectl --context=kind-cka-nodepath get events -A --sort-by=.metadata.creationTimestamp | tail -55 || true
+          kubectl --context=kind-cka-nodepath -n kube-system logs ds/calico-node -c calico-node --tail=25 || true
+      - name: Remove disposable cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then "$RUNNER_TEMP/kind" delete cluster --name cka-nodepath; fi
