@@ -4,18 +4,18 @@
 
 The sequence follows operational dependencies. Start with an existing lab if possible. Build a fresh cluster only on isolated guests in Module 02. Each module has four lessons and a practical exit test. The test is the outcome to demonstrate, not a direct exam prediction.
 
-**Starting point** · [01.01 · Why a deleted Pod returns](lessons/01-01.md). [01.02 · From kubectl apply to a Ready Pod](lessons/01-02.md) and [01.03 · How controllers catch up](lessons/01-03.md) are available. Later items are planned. Advance after the practical checkpoint or an explicit request to continue. An early advance leaves the practical marked pending.
+**Starting point** · [01.01 · Why a deleted Pod returns](lessons/01-01.md). [01.02 · From kubectl apply to a Ready Pod](lessons/01-02.md), [01.03 · How controllers catch up](lessons/01-03.md) and [01.04 · From scheduler to packet](lessons/01-04.md) are available. Later items are planned. Advance after the practical checkpoint or an explicit request to continue. An early advance leaves the practical marked pending.
 
 ## 01 · Architecture and reconciliation
 
-Foundation · W4, T2, A7
+Foundation · W4, T2, A7 · Placement and networking practice · W5, N1, N2, T5
 
 - **01.01** [Desired state, ownership and Pod identity](lessons/01-01.md)
 - **01.02** [API requests, discovery, kubeconfig, admission and readiness](lessons/01-02.md) · [Practical](practical-labs/01-02.md)
 - **01.03** [etcd, Raft, LIST/WATCH, informers and reconciliation](lessons/01-03.md) · [Practical](practical-labs/01-03.md)
-- **01.04** Scheduler, kubelet, CRI, OCI and CNI handoff
+- **01.04** [Scheduler, kubelet, containerd, CRI, OCI, Linux namespaces, cgroups and Calico](lessons/01-04.md) · [Practical](practical-labs/01-04.md)
 
-**Practical milestone** — Remove one owned Pod, compare UIDs, then localize a stalled reconciliation from evidence.
+**Practical milestone** — Remove one owned Pod, compare UIDs, then localize a stalled reconciliation from evidence. Diagnose an unbound Pod and explain why a Ready server may reject remote traffic.
 
 ## 02 · Building a kubeadm cluster
 

@@ -1,12 +1,12 @@
 # Course progress
 
-[Roadmap](learning-roadmap.md) · [Active lesson](lessons/01-03.md) · [Practical checkpoint](practical-labs/01-03.md)
+[Roadmap](learning-roadmap.md) · [Active lesson](lessons/01-04.md) · [Practical checkpoint](practical-labs/01-04.md)
 
-**28 December 2026** · 0 of 56 lessons confirmed complete. Lesson 01.03 is open. The first two practicals remain available for review. A successful automated run validates course material separately from learner work.
+**28 December 2026** · 0 of 56 lessons confirmed complete. Lesson 01.04 is open. The first three practicals remain available for review. A successful automated run validates course material separately from learner work.
 
 | Module | Lesson 01 | Lesson 02 | Lesson 03 | Lesson 04 |
 |---|---|---|---|---|
-| 01 · Architecture and reconciliation | Practical pending | Practical pending | In progress | Pending |
+| 01 · Architecture and reconciliation | Practical pending | Practical pending | Practical pending | In progress |
 | 02 · Building a kubeadm cluster | Pending | Pending | Pending | Pending |
 | 03 · Identity, permissions and admission | Pending | Pending | Pending | Pending |
 | 04 · Workload operations | Pending | Pending | Pending | Pending |
@@ -27,6 +27,7 @@
 |---|---|---|---|
 | 01.01 | Awaiting practical | Owner chain, desired and ready counts, UID comparison, cleanup, three explanations | [Run the lab](practical-labs/01-01.md) |
 | 01.02 | Awaiting practical | HTTP failure, Ready transition, identity and restart comparison, availability, cleanup and five explanations | [Run the lab](practical-labs/01-02.md) |
-| 01.03 | In progress | Resumed watch, stable ReplicaSet identity, readiness, cleanup and five explanations | [Run the lab](practical-labs/01-03.md) |
+| 01.03 | Awaiting practical | Resumed watch, stable ReplicaSet identity, readiness, cleanup and five explanations | [Run the lab](practical-labs/01-03.md) |
+| 01.04 | In progress | Placement failure, namespace comparison, CPU ratio, remote policy reversal or single-worker limits, cleanup and five explanations | [Run the lab](practical-labs/01-04.md) |
 
 For each review record only the date, lesson ID, completion status and a concise skill demonstrated. Keep raw command output, identifying infrastructure details and error logs private. If a lesson is skipped on request, keep its practical outstanding until verified.

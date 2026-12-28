@@ -9,6 +9,8 @@
 
 [![Lesson 3 consensus and reconciliation](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-03.yml/badge.svg)](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-03.yml)
 
+[![Lesson 4 scheduling and Calico](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-04.yml/badge.svg)](https://github.com/Suffyan-Ali/cka-complete-training/actions/workflows/lesson-04.yml)
+
 A Pod disappears during a release. Two Pods are running again a few seconds later. Can you prove which controller replaced it, whether the original process merely restarted and whether customers can reach the replacement?
 
 That is the first investigation in this course. Each investigation starts with a production question and ends with a check you can repeat on a disposable cluster.
@@ -20,8 +22,9 @@ That is the first investigation in this course. Each investigation starts with a
 | [01.01 · Why a deleted Pod returns](lessons/01-01.md) | Compare Pod UIDs and controlling owners | [Prove replacement](practical-labs/01-01.md) |
 | [01.02 · From kubectl apply to a Ready Pod](lessons/01-02.md) | Follow the API write, scheduling and container execution | [Diagnose a 404 and restore readiness](practical-labs/01-02.md) |
 | [01.03 · etcd, Raft and controller reconciliation](lessons/01-03.md) | Resume a watch after a scale and compare it with a client-go informer | [Scale one to three and test quorum](practical-labs/01-03.md) |
+| [01.04 · From scheduler to Linux and Calico](lessons/01-04.md) | Trace a Pod through kubelet, CRI, containerd and OCI to a real process | [Prove isolation and restore remote access](practical-labs/01-04.md) |
 
-[Track progress](progress.md) · [Deployment](yaml-examples/01-03.yaml) · [Read-only Go observer](practical-labs/informer/main.go) · [Isolated Raft experiment](practical-labs/raft-demo.py)
+[Track progress](progress.md) · [Two-container Pod](yaml-examples/01-04.yaml) · [Deployment](yaml-examples/01-03.yaml) · [Read-only Go observer](practical-labs/informer/main.go) · [Isolated Raft experiment](practical-labs/raft-demo.py)
 
 ## Course map
 
@@ -36,7 +39,7 @@ That is the first investigation in this course. Each investigation starts with a
 
 ## Current release
 
-The full curriculum plan and **Module 01, Lessons 01–03** are available. The third lesson was added on 28 December 2026. Subsequent lessons are scheduled in the roadmap. Each release adds a lesson, an exercise with expected observations and cleanup, a diagnostic branch and a revision checkpoint. The public tracker records learning milestones separately from automated test results.
+The full curriculum plan and **all four lessons in Module 01** are available. [Lesson 1.4](lessons/01-04.md) was added on 28 December 2026. Its [three-node cluster check](https://github.com/Suffyan-Ali/cka-complete-training/actions/runs/52226934173) uses Kubernetes 1.37, containerd and Calico 3.33.1. Subsequent lessons are scheduled in the roadmap. Each release adds a lesson, an exercise with expected observations and cleanup, a diagnostic branch and a revision checkpoint. The public tracker records learning milestones separately from automated test results.
 
 ```bash
 git clone https://github.com/Suffyan-Ali/cka-complete-training.git
